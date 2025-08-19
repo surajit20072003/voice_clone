@@ -1,22 +1,67 @@
-
-# Ignore Python virtual environments
-venv310/
-venv/
+# ======================
+# Python & Virtual Env
+# ======================
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+*.pkl
+*.so
+*.egg-info/
+*.egg
+venv*/
+venv/
+venv310/
+xtts_venv/
 
-# Ignore model checkpoints
-*.pth
-
-# Ignore media files and generated videos
-media/
-*.mp4
-*.wav
-
-# Ignore zip and temp files
-*.zip
-
-# Ignore Django secret files (optional)
+# ======================
+# Django
+# ======================
+db.sqlite3
 *.sqlite3
 .env
+.env.local
+.env.*.local
+staticfiles/
+media/
+logs/
 
+# ======================
+# Models & Checkpoints
+# ======================
+*.pth
+*.pt
+*.bin
+*.onnx
+*.ckpt
+*.safetensors
+
+# HuggingFace & Transformers Cache
+huggingface/
+~/.cache/huggingface/
+.cache/
+transformers_cache/
+
+# Ollama cache/models
+~/.ollama/
+ollama_models/
+
+# ======================
+# Generated Files
+# ======================
+*.log
+*.tmp
+*.zip
+*.tar
+*.gz
+*.mp4
+*.wav
+*.webm
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+
+# Requirements file 
+requirements.txt

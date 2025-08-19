@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,7 +17,7 @@
         #status { margin-top: 20px; padding: 10px; border-radius: 4px; background-color: #e9ecef; color: #333; text-align: center; }
         #videoOutput { margin-top: 30px; text-align: center; }
         #videoOutput video { max-width: 100%; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
-        #output { /* Styles for the text output div */
+        #output {
             padding: 10px;
             margin-top: 15px;
             border: 1px solid #ccc;
@@ -45,7 +46,7 @@
             <option value="en-US">English (US)</option>
             <option value="en-IN">English (India)</option>
             <option value="hi-IN">Hindi (India)</option>
-            </select><br><br>
+        </select><br><br>
 
         <button id="startButton">Start Voice Input</button>
         <button id="stopButton" disabled>Stop Recording</button>
@@ -55,14 +56,11 @@
         <div id="output" contentEditable="true" placeholder="Speak here..."></div>
         <div id="status">Ready. Click 'Start Voice Input'</div>
 
-        <div id="videoOutput">
-            </div>
+        <div id="videoOutput"></div>
     </div>
 
     <script>
-        // Wrap the entire script in a DOMContentLoaded listener to ensure all HTML elements are loaded
         document.addEventListener('DOMContentLoaded', (event) => {
-            // Reference to HTML elements
             const speakerIdInput = document.getElementById('speakerId');
             const languageSelect = document.getElementById('languageSelect');
             const startButton = document.getElementById('startButton');
@@ -73,7 +71,7 @@
             const statusDiv = document.getElementById('status');
             const videoOutputDiv = document.getElementById('videoOutput');
 
-            // Initialize SpeechRecognition
+            // Initialize Web Speech Recognition
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SpeechRecognition) {
                 statusDiv.textContent = "Speech Recognition not supported in this browser. Please use Chrome, Edge, or Firefox.";
@@ -81,22 +79,29 @@
                 return;
             }
             const recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = languageSelect.value;
+            let finalTranscript = '';
 
-            // Configure recognition
-            recognition.continuous = true; // Keep listening even if pauses
-            recognition.interimResults = true; // Show results as they are being spoken
-            recognition.lang = languageSelect.value; // Set initial language
+            const getCsrfToken = () => {
+                return document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1];
+            };
 
-            let finalTranscript = ''; // Stores the final, confirmed transcript
+            const showVideo = (videoBlob) => {
+                const videoUrl = URL.createObjectURL(videoBlob);
+                videoOutputDiv.innerHTML = `<video controls autoplay src="${videoUrl}"></video>`;
+                statusDiv.textContent = 'Video generated successfully!';
+            };
 
             recognition.onstart = () => {
                 statusDiv.textContent = 'Listening...';
                 startButton.disabled = true;
                 stopButton.disabled = false;
                 generateButton.disabled = true;
-                outputDiv.textContent = ''; // Clear previous text on new start
+                outputDiv.textContent = '';
                 finalTranscript = '';
-                videoOutputDiv.innerHTML = ''; // Clear previous video
+                videoOutputDiv.innerHTML = '';
             };
 
             recognition.onresult = (event) => {
@@ -109,7 +114,7 @@
                         interimTranscript += transcript;
                     }
                 }
-                outputDiv.textContent = finalTranscript + interimTranscript; // Show both
+                outputDiv.textContent = finalTranscript + interimTranscript;
             };
 
             recognition.onerror = (event) => {
@@ -124,15 +129,13 @@
                 statusDiv.textContent = 'Recording stopped. Review text and click \'Generate Video\'.';
                 startButton.disabled = false;
                 stopButton.disabled = true;
-                generateButton.disabled = false; // Enable generate button after recording ends
-                // Ensure final transcript is in outputDiv if continuous was true
+                generateButton.disabled = false;
                 outputDiv.textContent = finalTranscript.trim();
             };
 
-            // Event Handlers
             startButton.onclick = () => {
-                finalTranscript = ''; // Reset for a new session
-                outputDiv.textContent = ''; // Clear display
+                finalTranscript = '';
+                outputDiv.textContent = '';
                 recognition.start();
             };
 
@@ -144,84 +147,59 @@
                 outputDiv.textContent = '';
                 finalTranscript = '';
                 statusDiv.textContent = 'Text cleared.';
-                generateButton.disabled = true; // Disable generate if text is cleared
+                generateButton.disabled = true;
             };
 
-            // Define onLanguageChange inside DOMContentLoaded
-            function onLanguageChange() {
+            window.onlanguageChange = () => {
                 recognition.lang = languageSelect.value;
                 statusDiv.textContent = `Language changed to ${languageSelect.options[languageSelect.selectedIndex].text}`;
-            }
-
-            // Make onLanguageChange accessible globally for the HTML onchange attribute
-            window.onLanguageChange = onLanguageChange;
+            };
 
             generateButton.onclick = async () => {
                 const textToSend = outputDiv.textContent.trim();
                 const speakerId = speakerIdInput.value.trim();
+                const lang = languageSelect.value.startsWith('hi') ? 'hi' : 'en';
 
-                if (!textToSend) {
-                    statusDiv.textContent = 'No text to generate video from. Please speak or type.';
-                    return;
-                }
-                if (!speakerId) {
-                    statusDiv.textContent = 'Please enter a Speaker ID.';
+                if (!textToSend || !speakerId) {
+                    statusDiv.textContent = 'Text and Speaker ID are required.';
                     return;
                 }
 
-                statusDiv.textContent = 'Sending text and generating video... This may take a moment.';
+                statusDiv.textContent = 'Sending text and generating video...';
                 generateButton.disabled = true;
-                startButton.disabled = true; // Disable start during generation
+                startButton.disabled = true;
 
-                // *** CRITICAL FIX: Sending data as application/x-www-form-urlencoded ***
-                const urlEncodedData = new URLSearchParams();
-                urlEncodedData.append('text', textToSend);
-                urlEncodedData.append('speaker_id', speakerId);
+                const formData = new FormData();
+                formData.append('text', textToSend);
+                formData.append('speaker_id', speakerId);
+                formData.append('lang', lang);
 
                 try {
+                    // Send a single POST request to the server.
                     const response = await fetch('/api/generate/from-text/', {
                         method: 'POST',
+                        body: formData,
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded' // Explicitly setting header
-                        },
-                        body: urlEncodedData.toString() // Sending URL-encoded string
+                            'X-CSRFToken': getCsrfToken()
+                        }
                     });
 
                     if (response.ok) {
-                        // Attempt to get the response as a blob (video file)
                         const videoBlob = await response.blob();
-                        if (videoBlob.type.startsWith('video/')) {
-                            const videoUrl = URL.createObjectURL(videoBlob);
-                            videoOutputDiv.innerHTML = `<video controls autoplay src="${videoUrl}"></video>`;
-                            statusDiv.textContent = 'Video generated successfully!';
-                        } else {
-                            // If it's not a video, it might be an error message as plain text/json
-                            const errorResponseText = await videoBlob.text();
-                            statusDiv.textContent = `Error: Server did not return a video. Response: ${errorResponseText.substring(0, 100)}...`; // Show first 100 chars
-                            console.error('Server response was not video:', errorResponseText);
-                        }
+                        showVideo(videoBlob);
                     } else {
-                        // Handle non-OK responses (e.g., 400, 500)
-                        // Try to parse JSON error first, then fall back to text if not JSON
-                        try {
-                            const errorData = await response.json();
-                            statusDiv.textContent = `Error generating video: ${errorData.error || response.statusText}`;
-                            console.error('API Error (JSON):', errorData);
-                        } catch (jsonParseError) {
-                            const errorText = await response.text();
-                            statusDiv.textContent = `Error generating video: ${response.status} ${response.statusText} - ${errorText.substring(0, 100)}...`;
-                            console.error('API Error (Plain Text):', errorText);
-                        }
+                        const errorText = await response.text();
+                        statusDiv.textContent = `Error: ${errorText || response.statusText}`;
                     }
                 } catch (error) {
-                    statusDiv.textContent = `Network or other error: ${error.message}`;
+                    statusDiv.textContent = `An unexpected error occurred: ${error.message}`;
                     console.error('Fetch error:', error);
                 } finally {
                     startButton.disabled = false;
-                    generateButton.disabled = true; // Disable generate until new input
+                    generateButton.disabled = true;
                 }
             };
-        }); // End of DOMContentLoaded listener
+        });
     </script>
 </body>
 </html>

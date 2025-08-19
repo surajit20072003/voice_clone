@@ -3,7 +3,8 @@ from django.shortcuts import render
 from .views import (
     GenerateLipSync,
     GenerateFromBrowserTextToVideo,
-    GenerateOnlyTextAnswer
+    GenerateOnlyTextAnswer,
+    
 )
 
 urlpatterns = [
@@ -16,4 +17,5 @@ urlpatterns = [
     path('api/generate/', GenerateLipSync.as_view(), name='generate-lipsync'),
     path('api/generate/from-text/', GenerateFromBrowserTextToVideo.as_view(), name='generate-from-text'),
     path('api/generate/text-only/', GenerateOnlyTextAnswer.as_view(), name='generate-text-only'),
+    
 ]
